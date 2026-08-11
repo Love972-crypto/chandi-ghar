@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1786439787778,
+      "tag": "0000_supreme_morgan_stark",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1786440090337,
+      "tag": "0001_flawless_supernaut",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1786441658262,
+      "tag": "0002_unusual_kitty_pryde",
+      "breakpoints": true
+    }
+  ]
+}

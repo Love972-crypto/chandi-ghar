@@ -43,7 +43,19 @@ const worker = {
       }, allowedWidths);
     }
 
-    return handler.fetch(request, env, ctx);
+    const response = await handler.fetch(request, env, ctx);
+    if (!url.pathname.toLowerCase().endsWith(".webp") || response.status !== 200) {
+      return response;
+    }
+
+    const headers = new Headers(response.headers);
+    headers.set("content-type", "image/webp");
+    headers.set("x-content-type-options", "nosniff");
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
   },
 };
 

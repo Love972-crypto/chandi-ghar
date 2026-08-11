@@ -1,0 +1,1 @@
+ALTER TABLE `media` ADD `public_url` text DEFAULT '' NOT NULL;

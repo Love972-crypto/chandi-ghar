@@ -5,13 +5,15 @@ import {
   defaultSettings,
 } from "@/app/lib/default-data";
 import { pruneAbuseRecords } from "@/app/lib/abuse-control";
+import { getDatabase, type Database, type DatabasePreparedStatement } from "@/db";
 
 const INITIAL_SEED_KEY = "initial_catalog_seed_v1";
 const GENERATED_IMAGE_PATH_MIGRATION_KEY = "generated_image_paths_jpg_v1";
+const MEDIA_PUBLIC_URL_MIGRATION_KEY = "media_public_url_v1";
 
-let initialization: Promise<D1Database> | null = null;
+let initialization: Promise<Database> | null = null;
 
-export function ensureDatabase(): Promise<D1Database> {
+export function ensureDatabase(): Promise<Database> {
   if (initialization) return initialization;
 
   initialization = initialize().catch((error) => {
@@ -25,9 +27,7 @@ export function ensureDatabase(): Promise<D1Database> {
 }
 
 async function initialize() {
-  const { env } = await import("cloudflare:workers");
-  const database = env.DB;
-  if (!database) throw new Error("D1 binding DB is unavailable");
+  const database = await getDatabase();
 
   await database.batch([
     database.prepare(`CREATE TABLE IF NOT EXISTS app_metadata (
@@ -119,6 +119,7 @@ async function initialize() {
       content_type TEXT NOT NULL,
       alt_text TEXT NOT NULL DEFAULT '',
       uploaded_by TEXT NOT NULL DEFAULT '',
+      public_url TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`),
     database.prepare(`CREATE TABLE IF NOT EXISTS visit_days (
@@ -147,15 +148,44 @@ async function initialize() {
     database.prepare("CREATE INDEX IF NOT EXISTS idx_request_dedupes_expires_at ON request_dedupes(expires_at)"),
   ]);
 
+  await migrateMediaPublicUrl(database);
   await seedInitialDataOnce(database);
   await migrateGeneratedImagePaths(database);
   await pruneAbuseRecords(database);
 
-  await database.prepare("PRAGMA optimize").run();
+  // Turso/libSQL does not guarantee support for SQLite's optional optimizer
+  // pragma. Initialization must not fail if a remote database rejects it.
+  try {
+    await database.prepare("PRAGMA optimize").run();
+  } catch {
+    // The schema and data are already ready; this is only a best-effort hint.
+  }
   return database;
 }
 
-async function seedInitialDataOnce(database: D1Database) {
+async function migrateMediaPublicUrl(database: Database) {
+  const marker = await database
+    .prepare("SELECT value FROM app_metadata WHERE key = ?")
+    .bind(MEDIA_PUBLIC_URL_MIGRATION_KEY)
+    .first<{ value: string }>();
+  let columns = await database.prepare("PRAGMA table_info(media)").all<{ name: string }>();
+  if (!columns.results.some((column) => column.name === "public_url")) {
+    try {
+      await database.prepare("ALTER TABLE media ADD COLUMN public_url TEXT NOT NULL DEFAULT ''").run();
+    } catch (error) {
+      columns = await database.prepare("PRAGMA table_info(media)").all<{ name: string }>();
+      if (!columns.results.some((column) => column.name === "public_url")) throw error;
+    }
+  }
+  if (!marker) {
+    await database
+      .prepare("INSERT OR IGNORE INTO app_metadata (key, value) VALUES (?, ?)")
+      .bind(MEDIA_PUBLIC_URL_MIGRATION_KEY, "complete")
+      .run();
+  }
+}
+
+async function seedInitialDataOnce(database: Database) {
   const marker = await database
     .prepare("SELECT value FROM app_metadata WHERE key = ?")
     .bind(INITIAL_SEED_KEY)
@@ -176,7 +206,7 @@ async function seedInitialDataOnce(database: D1Database) {
     products: Number(productCount?.total ?? 0),
   };
   const isFreshDatabase = Object.values(totals).every((total) => total === 0);
-  const statements: D1PreparedStatement[] = [];
+  const statements: DatabasePreparedStatement[] = [];
 
   if (totals.settings === 0) {
     statements.push(
@@ -274,7 +304,7 @@ async function seedInitialDataOnce(database: D1Database) {
   await database.batch(statements);
 }
 
-async function migrateGeneratedImagePaths(database: D1Database) {
+async function migrateGeneratedImagePaths(database: Database) {
   const marker = await database
     .prepare("SELECT value FROM app_metadata WHERE key = ?")
     .bind(GENERATED_IMAGE_PATH_MIGRATION_KEY)
@@ -285,7 +315,7 @@ async function migrateGeneratedImagePaths(database: D1Database) {
     ...defaultCategories.map((category) => category.imageUrl),
     ...defaultProducts.flatMap((product) => [product.imageUrl, ...product.gallery]),
   ]);
-  const statements: D1PreparedStatement[] = [];
+  const statements: DatabasePreparedStatement[] = [];
 
   for (const targetPath of targetPaths) {
     if (!targetPath.endsWith(".jpg")) continue;

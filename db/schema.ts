@@ -101,6 +101,7 @@ export const media = sqliteTable("media", {
   contentType: text("content_type").notNull(),
   altText: text("alt_text").notNull().default(""),
   uploadedBy: text("uploaded_by").notNull().default(""),
+  publicUrl: text("public_url").notNull().default(""),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 

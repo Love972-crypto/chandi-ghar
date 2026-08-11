@@ -143,7 +143,8 @@ export async function getStorefrontData(): Promise<StorefrontData> {
 
     return { settings, categories, products, kitty };
   } catch (error) {
-    const defaultsAllowed = process.env.NODE_ENV === "development" || process.env.CHANDI_ALLOW_DEFAULTS === "true";
+    const defaultsAllowed = process.env.VERCEL !== "1" &&
+      (process.env.NODE_ENV === "development" || process.env.CHANDI_ALLOW_DEFAULTS === "true");
     if (defaultsAllowed) return defaultStorefrontData;
     throw new Error("Storefront data is temporarily unavailable.", { cause: error });
   }

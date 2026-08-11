@@ -1,10 +1,12 @@
-import { env } from "cloudflare:workers";
 import { ensureDatabase } from "@/db/bootstrap";
 import { requireAdmin } from "@/app/lib/admin-auth";
+import { deleteStoredMedia } from "@/app/lib/media-storage";
 import { getStorefrontData } from "@/app/lib/store-data";
+import type { Database } from "@/db";
 
-type CategoryLookup = { id: number; slug: string; active: number };
+type CategoryLookup = { id: number; slug: string; active: number; image_url: string };
 type ProductMediaRow = { image_url: string; gallery: string };
+type MediaStorageRow = { object_key: string; public_url: string };
 
 function cleanText(value: unknown, max = 2000) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -54,25 +56,56 @@ function mediaObjectKey(url: string) {
   }
 }
 
-async function cleanupOrphanedMedia(database: D1Database, urls: string[]) {
-  const objectKeys = [...new Set(urls.map(mediaObjectKey).filter(Boolean))];
-  const orphaned: string[] = [];
+async function cleanupOrphanedMedia(database: Database, urls: string[]) {
+  const mediaByKey = new Map<string, MediaStorageRow>();
 
-  for (const objectKey of objectKeys) {
-    const url = `/api/media/${objectKey}`;
-    const references = await database
-      .prepare(`SELECT
-        EXISTS(SELECT 1 FROM products WHERE image_url = ? OR instr(gallery, ?) > 0) OR
-        EXISTS(SELECT 1 FROM categories WHERE image_url = ?) AS referenced`)
-      .bind(url, url, url)
-      .first<{ referenced: number }>();
-    if (!references?.referenced) orphaned.push(objectKey);
+  for (const url of [...new Set(urls.filter(Boolean))]) {
+    const row = await database
+      .prepare(`SELECT object_key, public_url FROM media
+        WHERE public_url = ? OR object_key = ? LIMIT 1`)
+      .bind(url, mediaObjectKey(url))
+      .first<MediaStorageRow>();
+    if (row) mediaByKey.set(row.object_key, row);
+  }
+
+  const orphaned: MediaStorageRow[] = [];
+  for (const row of mediaByKey.values()) {
+    const referenceUrls = [...new Set([row.public_url, `/api/media/${row.object_key}`].filter(Boolean))];
+    let referenced = false;
+    for (const url of referenceUrls) {
+      const references = await database
+        .prepare(`SELECT
+          EXISTS(SELECT 1 FROM products WHERE image_url = ? OR instr(gallery, ?) > 0) OR
+          EXISTS(SELECT 1 FROM categories WHERE image_url = ?) AS referenced`)
+        .bind(url, url, url)
+        .first<{ referenced: number }>();
+      if (references?.referenced) {
+        referenced = true;
+        break;
+      }
+    }
+    if (!referenced) orphaned.push(row);
   }
 
   if (!orphaned.length) return;
-  await env.MEDIA.delete(orphaned);
+  await deleteStoredMedia(
+    orphaned.map((row) => ({ objectKey: row.object_key, publicUrl: row.public_url })),
+  );
   await database.batch(
-    orphaned.map((objectKey) => database.prepare("DELETE FROM media WHERE object_key = ?").bind(objectKey)),
+    orphaned.map((row) => database.prepare("DELETE FROM media WHERE object_key = ?").bind(row.object_key)),
+  );
+}
+
+async function cleanupAbandonedMedia(database: Database) {
+  const stale = await database
+    .prepare(`SELECT object_key, public_url FROM media
+      WHERE created_at <= datetime('now', '-1 day')
+      ORDER BY created_at ASC
+      LIMIT 25`)
+    .all<MediaStorageRow>();
+  await cleanupOrphanedMedia(
+    database,
+    stale.results.flatMap((row) => [row.public_url, `/api/media/${row.object_key}`]),
   );
 }
 
@@ -82,6 +115,9 @@ export async function GET(request: Request) {
 
   try {
     const database = await ensureDatabase();
+    await cleanupAbandonedMedia(database).catch((error) => {
+      console.warn("[chandi-ghar] Stale media cleanup will be retried", error);
+    });
     const [publicData, allCategories, allProducts, enquiries, visits] = await Promise.all([
       getStorefrontData(),
       database.prepare("SELECT * FROM categories ORDER BY sort_order ASC, id ASC").all(),
@@ -148,7 +184,7 @@ export async function PUT(request: Request) {
       const id = Math.round(number(payload.id));
       if (action === "delete") {
         const category = await database
-          .prepare("SELECT id, slug, active FROM categories WHERE id = ?")
+          .prepare("SELECT id, slug, active, image_url FROM categories WHERE id = ?")
           .bind(id)
           .first<CategoryLookup>();
         if (!category) return Response.json({ error: "Category not found." }, { status: 404 });
@@ -163,6 +199,12 @@ export async function PUT(request: Request) {
           );
         }
         await database.prepare("DELETE FROM categories WHERE id = ?").bind(id).run();
+        try {
+          await cleanupOrphanedMedia(database, [category.image_url]);
+        } catch {
+          return Response.json({ ok: true, warning: "Category deleted; unused image cleanup will be retried." });
+        }
+        return Response.json({ ok: true });
       } else {
         const slug = cleanSlug(payload.slug || payload.name);
         const imageUrl = cleanText(payload.imageUrl, 600);
@@ -174,7 +216,7 @@ export async function PUT(request: Request) {
           await database.prepare("INSERT INTO categories (slug, name, description, image_url, sort_order, active) VALUES (?, ?, ?, ?, ?, ?)").bind(...values).run();
         } else {
           const current = await database
-            .prepare("SELECT id, slug, active FROM categories WHERE id = ?")
+            .prepare("SELECT id, slug, active, image_url FROM categories WHERE id = ?")
             .bind(id)
             .first<CategoryLookup>();
           if (!current) return Response.json({ error: "Category not found." }, { status: 404 });
@@ -187,6 +229,13 @@ export async function PUT(request: Request) {
             );
           }
           await database.batch(statements);
+          if (current.image_url !== imageUrl) {
+            try {
+              await cleanupOrphanedMedia(database, [current.image_url]);
+            } catch {
+              return Response.json({ ok: true, warning: "Category saved; unused image cleanup will be retried." });
+            }
+          }
         }
       }
     } else if (resource === "product") {
@@ -215,7 +264,7 @@ export async function PUT(request: Request) {
           return Response.json({ error: "Add a product image before publishing it." }, { status: 400 });
         }
         const category = await database
-          .prepare("SELECT id, slug, active FROM categories WHERE slug = ? LIMIT 1")
+          .prepare("SELECT id, slug, active, image_url FROM categories WHERE slug = ? LIMIT 1")
           .bind(categorySlug)
           .first<CategoryLookup>();
         if (!category) return Response.json({ error: "Choose an existing category." }, { status: 400 });
@@ -245,7 +294,10 @@ export async function PUT(request: Request) {
           await database.prepare(`INSERT INTO products (slug, name, category_slug, short_description, description, image_url, gallery, metal_purity, weight_g, silver_rate_per_g, making_charge, discount, tax_rate, featured, visible, stock_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(...values).run();
         } else {
           const id = Math.round(number(payload.id));
-          const current = await database.prepare("SELECT slug FROM products WHERE id = ?").bind(id).first<{ slug: string }>();
+          const current = await database
+            .prepare("SELECT slug, image_url, gallery FROM products WHERE id = ?")
+            .bind(id)
+            .first<{ slug: string; image_url: string; gallery: string }>();
           if (!current) return Response.json({ error: "Product not found." }, { status: 404 });
           const statements = [
             database.prepare(`UPDATE products SET slug = ?, name = ?, category_slug = ?, short_description = ?, description = ?, image_url = ?, gallery = ?, metal_purity = ?, weight_g = ?, silver_rate_per_g = ?, making_charge = ?, discount = ?, tax_rate = ?, featured = ?, visible = ?, stock_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).bind(...values, id),
@@ -256,6 +308,13 @@ export async function PUT(request: Request) {
             );
           }
           await database.batch(statements);
+          const previousMedia = [current.image_url, ...parseGallery(current.gallery)];
+          const nextMedia = new Set(gallery);
+          try {
+            await cleanupOrphanedMedia(database, previousMedia.filter((url) => !nextMedia.has(url)));
+          } catch {
+            return Response.json({ ok: true, warning: "Product saved; unused image cleanup will be retried." });
+          }
         }
       }
     } else if (resource === "enquiry") {

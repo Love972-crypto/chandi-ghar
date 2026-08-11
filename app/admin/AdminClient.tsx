@@ -82,7 +82,7 @@ type RawEnquiry = {
 };
 
 type VisitDay = { day: string; count: number };
-type ApiResult = { error?: string; url?: string };
+type ApiResult = { error?: string; url?: string; warning?: string };
 
 type AdminData = {
   publicData: StorefrontData;
@@ -134,6 +134,59 @@ const emptyProduct: ProductDraft = {
 };
 
 const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+const UPLOAD_TARGET_BYTES = 3_800_000;
+const UPLOAD_MAX_DIMENSION = 2400;
+const acceptedImageTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+function canvasToBlob(canvas: HTMLCanvasElement, quality: number) {
+  return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", quality));
+}
+
+async function prepareProductImage(file: File) {
+  if (!acceptedImageTypes.has(file.type)) throw new Error("Use a JPG, PNG or WebP image.");
+
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    if (file.size < UPLOAD_TARGET_BYTES) return file;
+    throw new Error("This image could not be prepared. Try a different JPG, PNG or WebP file.");
+  }
+
+  try {
+    const largestSide = Math.max(bitmap.width, bitmap.height);
+    if (file.size < UPLOAD_TARGET_BYTES && largestSide <= UPLOAD_MAX_DIMENSION) return file;
+
+    const initialScale = Math.min(1, UPLOAD_MAX_DIMENSION / largestSide);
+    let width = Math.max(1, Math.round(bitmap.width * initialScale));
+    let height = Math.max(1, Math.round(bitmap.height * initialScale));
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d", { alpha: true });
+    if (!context) throw new Error("Image preparation is unavailable in this browser.");
+
+    for (let resizeAttempt = 0; resizeAttempt < 4; resizeAttempt += 1) {
+      canvas.width = width;
+      canvas.height = height;
+      context.clearRect(0, 0, width, height);
+      context.drawImage(bitmap, 0, 0, width, height);
+
+      for (const quality of [0.86, 0.78, 0.68, 0.58, 0.48]) {
+        const blob = await canvasToBlob(canvas, quality);
+        if (blob && blob.size < UPLOAD_TARGET_BYTES) {
+          const stem = file.name.replace(/\.[^.]+$/, "") || "product-photo";
+          return new File([blob], `${stem}.webp`, { type: "image/webp", lastModified: Date.now() });
+        }
+      }
+
+      width = Math.max(1, Math.round(width * 0.82));
+      height = Math.max(1, Math.round(height * 0.82));
+    }
+  } finally {
+    bitmap.close();
+  }
+
+  throw new Error("The image is still too large. Choose a smaller photo and try again.");
+}
 
 function productToDraft(product: RawProduct): ProductDraft {
   let gallery: string[] = [];
@@ -172,6 +225,10 @@ export function AdminClient() {
   const [kittyDraft, setKittyDraft] = useState<KittySettings | null>(null);
   const [productDraft, setProductDraft] = useState<ProductDraft | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [authError, setAuthError] = useState("");
   const productEditorVersion = useRef(0);
   const uploadInFlight = useRef(false);
 
@@ -204,12 +261,59 @@ export function AdminClient() {
       if (!response.ok) throw new Error(status.error ?? "Admin access is unavailable.");
       setAccess(status);
       if (status.authorized) await loadData();
+      else {
+        setData(null);
+        setSettingsDraft(null);
+        setKittyDraft(null);
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Admin is unavailable.");
     } finally {
       setLoading(false);
     }
   }, [loadData]);
+
+  const submitLogin = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setAuthSubmitting(true);
+    setAuthError("");
+    try {
+      const response = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+      });
+      const result = (await response.json()) as ApiResult;
+      if (!response.ok) throw new Error(result.error ?? "Sign in failed.");
+      setLoginPassword("");
+      await checkAccess();
+    } catch (cause) {
+      setAuthError(cause instanceof Error ? cause.message : "Sign in failed.");
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const logout = async () => {
+    setAuthSubmitting(true);
+    setError("");
+    try {
+      const response = await fetch("/api/admin/logout", { method: "POST" });
+      if (!response.ok) {
+        const result = (await response.json()) as ApiResult;
+        throw new Error(result.error ?? "Sign out failed.");
+      }
+      setData(null);
+      setSettingsDraft(null);
+      setKittyDraft(null);
+      setAccess(null);
+      await checkAccess();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Sign out failed.");
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     const timer = window.setTimeout(() => void checkAccess(), 0);
@@ -234,7 +338,7 @@ export function AdminClient() {
       const result = (await response.json()) as ApiResult;
       if (!response.ok) throw new Error(result.error ?? "The change could not be saved.");
       if (refresh) await loadData();
-      setNotice("Changes published");
+      setNotice(result.warning ?? "Changes published");
       return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The change could not be saved.");
@@ -259,8 +363,9 @@ export function AdminClient() {
     setUploading(true);
     setError("");
     try {
+      const preparedFile = await prepareProductImage(file);
       const form = new FormData();
-      form.append("file", file);
+      form.append("file", preparedFile);
       form.append("altText", productDraft.name || `${settingsDraft?.brandName || "Chandi Ghar"} silver jewellery`);
       const response = await fetch("/api/admin/upload", { method: "POST", body: form });
       const result = (await response.json()) as ApiResult;
@@ -293,28 +398,48 @@ export function AdminClient() {
     return <div className="admin-loading"><img src="/images/generated/chandi-ghar-mark.jpg" alt="" decoding="async" /><LoaderCircle className="spin" /><p>Opening Chandi Ghar Admin…</p></div>;
   }
 
-  if (!access?.authenticated) {
-    return (
-      <main className="admin-gate">
-        <img src="/images/generated/chandi-ghar-mark.jpg" alt="Chandi Ghar" decoding="async" />
-        <p className="admin-kicker">Secure store editor</p>
-        <h1>Sign in to manage Chandi Ghar.</h1>
-        <p>The public storefront stays open to everyone. Admin changes require your authenticated account.</p>
-        <a className="button button-dark" href="/signin-with-chatgpt?return_to=%2Fadmin">Sign in with ChatGPT <ChevronRight size={17} /></a>
-      </main>
-    );
-  }
+  const adminConfigured = access?.configured ?? access?.claimed ?? false;
 
-  const adminConfigured = access.configured ?? access.claimed ?? false;
-
-  if (!adminConfigured || !access.authorized) {
+  if (access && !adminConfigured) {
     return (
       <main className="admin-gate">
         <img src="/images/generated/chandi-ghar-mark.jpg" alt="Chandi Ghar" decoding="async" />
         <p className="admin-kicker">Owner access</p>
-        <h1>{adminConfigured ? "This account is not authorized." : "Admin access is not configured."}</h1>
-        <p>{adminConfigured ? `The signed-in account ${access.email} is not on this store’s admin allowlist.` : "Configure the owner allowlist in the deployment settings before opening the store editor."}</p>
-        {error && <p className="admin-error">{error}</p>}
+        <h1>Admin access is not configured.</h1>
+        <p>Finish the secure owner-login settings in the deployment before opening the store editor.</p>
+        {error && <p className="admin-error" role="alert">{error}</p>}
+      </main>
+    );
+  }
+
+  if (!access?.authenticated) {
+    return (
+      <main className="admin-gate admin-login-gate">
+        <img src="/images/generated/chandi-ghar-mark.jpg" alt="Chandi Ghar" decoding="async" />
+        <p className="admin-kicker">Secure store editor</p>
+        <h1>Welcome back.</h1>
+        <p>Sign in with the owner email and password to manage products, pricing and enquiries.</p>
+        <form className="admin-login-form" onSubmit={submitLogin}>
+          <label><span>Owner email</span><input type="email" value={loginEmail} onChange={(event) => setLoginEmail(event.target.value)} autoComplete="username" required /></label>
+          <label><span>Password</span><input type="password" value={loginPassword} onChange={(event) => setLoginPassword(event.target.value)} autoComplete="current-password" required /></label>
+          {authError && <p className="admin-error" role="alert">{authError}</p>}
+          {error && <p className="admin-error" role="alert">{error}</p>}
+          <button className="button button-dark" type="submit" disabled={authSubmitting}>{authSubmitting ? <LoaderCircle className="spin" size={17} /> : null}{authSubmitting ? "Signing in…" : "Sign in"} {!authSubmitting && <ChevronRight size={17} />}</button>
+        </form>
+        <small className="admin-login-note">Owner access only · Protected with a secure session</small>
+      </main>
+    );
+  }
+
+  if (!access.authorized) {
+    return (
+      <main className="admin-gate">
+        <img src="/images/generated/chandi-ghar-mark.jpg" alt="Chandi Ghar" decoding="async" />
+        <p className="admin-kicker">Owner access</p>
+        <h1>This account is not authorized.</h1>
+        <p>The signed-in account {access.email} is not on this store’s owner allowlist.</p>
+        {error && <p className="admin-error" role="alert">{error}</p>}
+        <button className="button button-dark" type="button" onClick={() => void logout()} disabled={authSubmitting}>{authSubmitting ? "Signing out…" : "Sign out"}</button>
       </main>
     );
   }
@@ -347,7 +472,17 @@ export function AdminClient() {
         <nav aria-label="Admin sections">
           {navItems.map((item) => <button type="button" key={item.id} className={tab === item.id ? "active" : ""} onClick={() => { setTab(item.id); setNavOpen(false); }}><span>{item.icon}{item.label}</span>{item.badge ? <b>{item.badge}</b> : null}</button>)}
         </nav>
-        <div className="admin-user"><CircleUserRound size={20} /><div><strong>{data.publicData.settings.ownerName}</strong><span>{access.email}</span></div><a href="/signout-with-chatgpt?return_to=%2F" aria-label="Sign out"><LogOut size={17} /></a></div>
+        <div className="admin-user">
+          <CircleUserRound size={20} />
+          <div><strong>{data.publicData.settings.ownerName}</strong><span>{access.email}</span></div>
+          {access.local ? (
+            <span className="admin-local-badge">Local</span>
+          ) : (
+            <button type="button" onClick={() => void logout()} disabled={authSubmitting} aria-label="Sign out">
+              <LogOut size={17} />
+            </button>
+          )}
+        </div>
       </aside>
 
       <main className="admin-main">

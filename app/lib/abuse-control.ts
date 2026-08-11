@@ -1,3 +1,6 @@
+import type { Database } from "@/db";
+import { isIP } from "node:net";
+
 type RateLimitOptions = {
   scope: string;
   fingerprint: string;
@@ -12,13 +15,27 @@ type DedupeOptions = {
   ttlSeconds: number;
 };
 
+function firstValidAddress(value: string | null) {
+  if (!value) return null;
+  for (const candidate of value.split(",")) {
+    const address = candidate.trim();
+    if (address.length <= 64 && isIP(address)) return address;
+  }
+  return null;
+}
+
 function forwardedAddress(request: Request) {
-  return (
-    request.headers.get("cf-connecting-ip") ??
-    request.headers.get("true-client-ip") ??
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    "unknown"
-  );
+  if (process.env.VERCEL === "1") {
+    return (
+      firstValidAddress(request.headers.get("x-vercel-forwarded-for")) ??
+      firstValidAddress(request.headers.get("x-forwarded-for")) ??
+      "vercel-unknown"
+    );
+  }
+
+  // A self-hosted/local Request does not expose its TCP peer. Treat all such
+  // requests as one conservative bucket instead of trusting client headers.
+  return "local-untrusted";
 }
 
 export async function sha256(value: string) {
@@ -40,7 +57,7 @@ export async function getRequestFingerprints(request: Request) {
   return { rate, client };
 }
 
-export async function consumeRateLimit(database: D1Database, options: RateLimitOptions) {
+export async function consumeRateLimit(database: Database, options: RateLimitOptions) {
   const now = Math.floor(Date.now() / 1000);
   const windowStart = Math.floor(now / options.windowSeconds) * options.windowSeconds;
   const result = await database
@@ -59,7 +76,7 @@ export async function consumeRateLimit(database: D1Database, options: RateLimitO
   };
 }
 
-export async function claimDedupe(database: D1Database, options: DedupeOptions) {
+export async function claimDedupe(database: Database, options: DedupeOptions) {
   const now = Math.floor(Date.now() / 1000);
   const results = await database.batch([
     database
@@ -76,7 +93,7 @@ export async function claimDedupe(database: D1Database, options: DedupeOptions) 
   return Number(results[1]?.meta.changes ?? 0) > 0;
 }
 
-export async function pruneAbuseRecords(database: D1Database) {
+export async function pruneAbuseRecords(database: Database) {
   const now = Math.floor(Date.now() / 1000);
   await database.batch([
     database.prepare("DELETE FROM request_dedupes WHERE expires_at <= ?").bind(now),

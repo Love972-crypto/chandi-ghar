@@ -1,16 +1,17 @@
 # Chandi Ghar
 
-A mobile-first React storefront and owner dashboard for Chandi Ghar, a Chandigarh silver-jewellery brand.
+A mobile-first silver-jewellery storefront and secure owner dashboard for Chandi Ghar, Chandigarh.
 
-## What is included
+## Included
 
-- Interactive editorial storefront with original generated jewellery imagery
+- Interactive editorial storefront with original jewellery imagery
 - Rings, bangles, kadas, chains, panjeba and silver sets
 - Product pages with transparent price breakup and native sharing
-- Configurable ₹1,000–₹10,000, 10-month kitty enquiry flow
-- Allowlisted owner dashboard protected by ChatGPT sign-in
-- Editable business details, hours, categories, products, pricing and enquiry inbox
-- Cloudflare D1 persistence, abuse controls and verified R2 image uploads through Sites
+- Configurable ₹1,000–₹10,000 kitty plan
+- Owner dashboard for business details, categories, products, prices and enquiries
+- Durable Turso/libSQL data, request deduplication and rate limits
+- Verified product-image uploads through Vercel Blob
+- Password-protected owner sessions with an email allowlist
 
 ## Local development
 
@@ -19,7 +20,21 @@ npm install
 npm run dev
 ```
 
-Local development uses the ignored `.env.local` file. Production must set `ADMIN_EMAILS` to the owner’s email and must not enable `LOCAL_ADMIN`. The first request initializes D1 with the curated catalogue; production migrations live in `drizzle/` and are packaged by Sites.
+Without Turso credentials, local development uses the ignored `.data/chandi-ghar.db` database and `.data/media` folder. Set `LOCAL_ADMIN=true` in an ignored `.env.local` file to enable the owner dashboard with `npm run dev`; that command binds only to `127.0.0.1`.
+
+To preview the storefront from a phone on the same Wi-Fi, run `npm run dev:lan`. The LAN listener always disables the passwordless admin bypass, so `/admin` still requires configured owner credentials.
+
+Copy the variable names from `.env.example`. Never commit real secrets.
+
+## Vercel setup
+
+1. Import the repository into Vercel or deploy the local folder with Vercel CLI.
+2. Connect a Turso database and provide `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`.
+3. Connect a public Vercel Blob store. New stores use Vercel's automatic OIDC credentials; legacy stores can still provide `BLOB_READ_WRITE_TOKEN`.
+4. Run `npm run auth:secrets`, save the generated owner password securely, and add its `ADMIN_PASSWORD_HASH` and `AUTH_SECRET` values to Vercel.
+5. Set `ADMIN_EMAILS` to the owner email address. Do not enable `LOCAL_ADMIN` in production.
+
+The first successful request initializes and seeds an empty database with the curated Chandi Ghar catalogue.
 
 ## Validation
 
@@ -28,3 +43,5 @@ npm run lint
 npx tsc --noEmit --incremental false
 npm test
 ```
+
+`npm test` builds the production app, starts it locally, verifies the storefront and product page, authenticates an owner session, and checks the enquiry workflow.

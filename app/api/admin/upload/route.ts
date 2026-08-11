@@ -1,6 +1,6 @@
-import { env } from "cloudflare:workers";
 import { ensureDatabase } from "@/db/bootstrap";
 import { requireAdmin } from "@/app/lib/admin-auth";
+import { deleteStoredMedia, storeMedia } from "@/app/lib/media-storage";
 
 type AllowedImageType = "image/jpeg" | "image/png" | "image/webp";
 
@@ -46,8 +46,8 @@ export async function POST(request: Request) {
     const file = formData.get("file");
     const altText = typeof formData.get("altText") === "string" ? String(formData.get("altText")).trim().slice(0, 240) : "";
     if (!(file instanceof File)) return Response.json({ error: "Choose an image to upload." }, { status: 400 });
-    if (!allowedTypes.has(file.type as AllowedImageType) || file.size > 8 * 1024 * 1024) {
-      return Response.json({ error: "Use a JPG, PNG or WebP image up to 8 MB." }, { status: 400 });
+    if (!allowedTypes.has(file.type as AllowedImageType) || file.size > 4 * 1024 * 1024) {
+      return Response.json({ error: "Use a JPG, PNG or WebP image up to 4 MB." }, { status: 400 });
     }
 
     const detectedType = detectImageType(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
@@ -57,20 +57,27 @@ export async function POST(request: Request) {
 
     const filename = safeFilename(file.name, detectedType);
     const objectKey = `products/${Date.now()}-${crypto.randomUUID().slice(0, 8)}-${filename}`;
-    await env.MEDIA.put(objectKey, file.stream(), { httpMetadata: { contentType: detectedType }, customMetadata: { altText } });
+    const stored = await storeMedia(objectKey, file, detectedType);
 
     try {
       const database = await ensureDatabase();
       await database
-        .prepare("INSERT INTO media (object_key, filename, content_type, alt_text, uploaded_by) VALUES (?, ?, ?, ?, ?)")
-        .bind(objectKey, filename, detectedType, altText, gate.access.identity?.userId ?? "")
+        .prepare("INSERT INTO media (object_key, filename, content_type, alt_text, uploaded_by, public_url) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(
+          stored.objectKey,
+          filename,
+          detectedType,
+          altText,
+          gate.access.identity?.userId ?? "",
+          stored.publicUrl,
+        )
         .run();
     } catch (error) {
-      await env.MEDIA.delete(objectKey).catch(() => undefined);
+      await deleteStoredMedia([stored]).catch(() => undefined);
       throw error;
     }
 
-    return Response.json({ ok: true, url: `/api/media/${objectKey}`, altText }, { status: 201 });
+    return Response.json({ ok: true, url: stored.publicUrl, altText }, { status: 201 });
   } catch {
     return Response.json({ error: "The image could not be uploaded." }, { status: 503 });
   }

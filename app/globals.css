@@ -2891,8 +2891,29 @@ img {
   white-space: nowrap;
 }
 
-.admin-user a {
+.admin-user a,
+.admin-user > button {
+  align-items: center;
+  background: transparent;
+  border: 0;
   color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  display: flex;
+  justify-content: center;
+  padding: 4px;
+}
+
+.admin-user > button:disabled {
+  cursor: wait;
+  opacity: 0.5;
+}
+
+.admin-user .admin-local-badge {
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .admin-main {
@@ -3962,6 +3983,72 @@ img {
   color: var(--slate);
   line-height: 1.7;
   max-width: 560px;
+}
+
+.admin-login-gate h1 {
+  font-size: clamp(44px, 6vw, 68px);
+}
+
+.admin-login-form {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(11, 13, 16, 0.1);
+  border-radius: 18px;
+  box-shadow: 0 24px 70px rgba(11, 13, 16, 0.1);
+  display: grid;
+  gap: 16px;
+  margin-top: 22px;
+  padding: 24px;
+  text-align: left;
+  width: min(100%, 420px);
+}
+
+.admin-login-form label {
+  display: grid;
+  gap: 7px;
+}
+
+.admin-login-form label > span {
+  color: var(--ink);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.admin-login-form input {
+  background: rgba(250, 249, 246, 0.94);
+  border: 1px solid rgba(11, 13, 16, 0.14);
+  border-radius: 10px;
+  color: var(--ink);
+  font: inherit;
+  min-height: 46px;
+  outline: none;
+  padding: 0 13px;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+  width: 100%;
+}
+
+.admin-login-form input:focus-visible {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px rgba(11, 13, 16, 0.09);
+}
+
+.admin-login-form .button {
+  justify-content: center;
+  margin-top: 2px;
+  width: 100%;
+}
+
+.admin-login-form .admin-error {
+  margin: 0;
+}
+
+.admin-login-note {
+  color: var(--slate);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  margin-top: 16px;
+  text-transform: uppercase;
 }
 
 .admin-error {

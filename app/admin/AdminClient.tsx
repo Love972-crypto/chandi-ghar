@@ -290,13 +290,13 @@ export function AdminClient() {
   }, [productDraft]);
 
   if (loading) {
-    return <div className="admin-loading"><img src="/images/generated/chandi-ghar-mark.webp" alt="" decoding="async" /><LoaderCircle className="spin" /><p>Opening Chandi Ghar Admin…</p></div>;
+    return <div className="admin-loading"><img src="/images/generated/chandi-ghar-mark.jpg" alt="" decoding="async" /><LoaderCircle className="spin" /><p>Opening Chandi Ghar Admin…</p></div>;
   }
 
   if (!access?.authenticated) {
     return (
       <main className="admin-gate">
-        <img src="/images/generated/chandi-ghar-mark.webp" alt="Chandi Ghar" decoding="async" />
+        <img src="/images/generated/chandi-ghar-mark.jpg" alt="Chandi Ghar" decoding="async" />
         <p className="admin-kicker">Secure store editor</p>
         <h1>Sign in to manage Chandi Ghar.</h1>
         <p>The public storefront stays open to everyone. Admin changes require your authenticated account.</p>
@@ -310,7 +310,7 @@ export function AdminClient() {
   if (!adminConfigured || !access.authorized) {
     return (
       <main className="admin-gate">
-        <img src="/images/generated/chandi-ghar-mark.webp" alt="Chandi Ghar" decoding="async" />
+        <img src="/images/generated/chandi-ghar-mark.jpg" alt="Chandi Ghar" decoding="async" />
         <p className="admin-kicker">Owner access</p>
         <h1>{adminConfigured ? "This account is not authorized." : "Admin access is not configured."}</h1>
         <p>{adminConfigured ? `The signed-in account ${access.email} is not on this store’s admin allowlist.` : "Configure the owner allowlist in the deployment settings before opening the store editor."}</p>
@@ -394,7 +394,7 @@ export function AdminClient() {
             <section className="admin-page">
               <div className="admin-page-title"><div><p>Catalogue</p><h1>Products</h1><span>Add photos, change pricing and publish pieces from your phone.</span></div><button type="button" className="admin-primary" onClick={() => openProductEditor({ ...emptyProduct, categorySlug: data.categories[0]?.slug ?? "" })}><Plus size={17} /> Add product</button></div>
               <div className="product-admin-layout">
-                <div className="product-admin-list">{data.products.map((product) => <button type="button" key={product.id} className={productDraft?.id === product.id ? "active" : ""} onClick={() => openProductEditor(productToDraft(product))}><img src={product.image_url || "/images/generated/chandi-ghar-mark.webp"} alt="" loading="lazy" decoding="async" /><span><strong>{product.name}</strong><small>{product.category_slug} · {product.visible ? "Published" : "Hidden"}</small></span><ChevronRight size={17} /></button>)}{!data.products.length && <div className="admin-empty">No products yet. Add the first one.</div>}</div>
+                <div className="product-admin-list">{data.products.map((product) => <button type="button" key={product.id} className={productDraft?.id === product.id ? "active" : ""} onClick={() => openProductEditor(productToDraft(product))}><img src={product.image_url || "/images/generated/chandi-ghar-mark.jpg"} alt="" loading="lazy" decoding="async" /><span><strong>{product.name}</strong><small>{product.category_slug} · {product.visible ? "Published" : "Hidden"}</small></span><ChevronRight size={17} /></button>)}{!data.products.length && <div className="admin-empty">No products yet. Add the first one.</div>}</div>
                 <div className="product-editor">{!productDraft ? <div className="editor-placeholder"><PackageOpen /><h2>Select a product</h2><p>Choose a product to edit or add a new one.</p></div> : <ProductEditor draft={productDraft} setDraft={setProductDraft} categories={data.categories} price={productPrice} uploading={uploading} uploadImage={uploadImage} save={async () => { if (!productDraft.categorySlug) { setError("Add a category before saving this product."); return; } if (productDraft.visible && !productDraft.imageUrl.trim()) { setError("Add a product photo before publishing this piece."); return; } const ok = await mutate("product", productDraft.id ? "update" : "create", productDraft as unknown as Record<string, unknown>); if (ok) openProductEditor(null); }} remove={productDraft.id ? async () => { if (window.confirm(`Delete ${productDraft.name}?`)) { const ok = await mutate("product", "delete", { id: productDraft.id }); if (ok) openProductEditor(null); } } : undefined} saving={saving} close={() => openProductEditor(null)} />}</div>
               </div>
             </section>
@@ -447,5 +447,5 @@ function ProductEditor({ draft, setDraft, categories, price, uploading, uploadIm
 
 function CategoryRow({ category, save, remove }: { category: RawCategory; save: (payload: Record<string, unknown>) => Promise<boolean>; remove: () => Promise<void> }) {
   const [draft, setDraft] = useState({ id: category.id, name: category.name, slug: category.slug, description: category.description, imageUrl: category.image_url, sortOrder: category.sort_order, active: Boolean(category.active) });
-  return <article><img src={draft.imageUrl || "/images/generated/chandi-ghar-mark.webp"} alt="" loading="lazy" decoding="async" /><div className="category-row-fields"><input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} aria-label="Category name" /><input value={draft.slug} onChange={(event) => setDraft({ ...draft, slug: event.target.value })} aria-label="Category slug" /><input className="wide" value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} aria-label="Category description" /><input className="wide" value={draft.imageUrl} onChange={(event) => setDraft({ ...draft, imageUrl: event.target.value })} aria-label="Category image URL" /></div><div className="category-row-actions"><input type="number" value={draft.sortOrder} onChange={(event) => setDraft({ ...draft, sortOrder: Number(event.target.value) })} aria-label="Sort order" /><label className="switch-label"><input type="checkbox" checked={draft.active} onChange={(event) => setDraft({ ...draft, active: event.target.checked })} /><i /> Visible</label><button type="button" className="row-save" onClick={() => void save(draft)}><Save size={15} /> Save</button><button type="button" className="row-delete" onClick={() => void remove()} aria-label={`Delete ${draft.name}`}><Trash2 size={16} /></button></div></article>;
+  return <article><img src={draft.imageUrl || "/images/generated/chandi-ghar-mark.jpg"} alt="" loading="lazy" decoding="async" /><div className="category-row-fields"><input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} aria-label="Category name" /><input value={draft.slug} onChange={(event) => setDraft({ ...draft, slug: event.target.value })} aria-label="Category slug" /><input className="wide" value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} aria-label="Category description" /><input className="wide" value={draft.imageUrl} onChange={(event) => setDraft({ ...draft, imageUrl: event.target.value })} aria-label="Category image URL" /></div><div className="category-row-actions"><input type="number" value={draft.sortOrder} onChange={(event) => setDraft({ ...draft, sortOrder: Number(event.target.value) })} aria-label="Sort order" /><label className="switch-label"><input type="checkbox" checked={draft.active} onChange={(event) => setDraft({ ...draft, active: event.target.checked })} /><i /> Visible</label><button type="button" className="row-save" onClick={() => void save(draft)}><Save size={15} /> Save</button><button type="button" className="row-delete" onClick={() => void remove()} aria-label={`Delete ${draft.name}`}><Trash2 size={16} /></button></div></article>;
 }

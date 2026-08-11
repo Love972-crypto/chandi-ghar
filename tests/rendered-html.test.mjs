@@ -27,7 +27,7 @@ test("renders the Chandi Ghar storefront without starter metadata", async () => 
   assert.match(visibleHtml, /Silver, kept close\./i);
   assert.match(visibleHtml, /10 months to something timeless/i);
   assert.match(visibleHtml, /Vinod Kumar/i);
-  assert.match(visibleHtml, /chandi-ghar-hero-silver-collection\.webp/i);
+  assert.match(visibleHtml, /chandi-ghar-hero-silver-collection\.jpg/i);
   assert.doesNotMatch(visibleHtml, /Add (?:mobile|email|your .*address) in Admin/i);
   assert.doesNotMatch(visibleHtml, /codex-preview|Your site is taking shape|react-loading-skeleton/i);
 });

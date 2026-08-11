@@ -165,7 +165,7 @@ export function StorefrontClient({ data }: { data: StorefrontData }) {
     ? Math.min(100, Math.max(0, ((kittyAmount - kitty.minAmount) / kittyRange) * 100))
     : 100;
   const monthLabel = kitty.durationMonths === 1 ? "month" : "months";
-  const fallbackImage = "/images/generated/chandi-ghar-mark.webp";
+  const fallbackImage = "/images/generated/chandi-ghar-mark.jpg";
 
   return (
     <div className="site-shell">
@@ -188,7 +188,7 @@ export function StorefrontClient({ data }: { data: StorefrontData }) {
 
       <main>
         <section className="hero" ref={heroRef} onPointerMove={onHeroMove}>
-          <img src="/images/generated/chandi-ghar-hero-silver-collection.webp" alt="A curated arrangement of sterling silver jewellery on charcoal stone" className="hero-image" decoding="async" fetchPriority="high" />
+          <img src="/images/generated/chandi-ghar-hero-silver-collection.jpg" alt="A curated arrangement of sterling silver jewellery on charcoal stone" className="hero-image" decoding="async" fetchPriority="high" />
           <div className="hero-shade" />
           <div className="hero-grain" aria-hidden="true" />
           <div className="hero-copy">
@@ -300,7 +300,7 @@ export function StorefrontClient({ data }: { data: StorefrontData }) {
 
         <section className="story-section section-pad" id="story" aria-labelledby="story-title">
           <div className="story-image" data-reveal>
-            <img src="/images/generated/chandi-ghar-artisan-polishing-bangle.webp" alt="Artisan hands polishing a silver bangle" loading="lazy" decoding="async" />
+            <img src="/images/generated/chandi-ghar-artisan-polishing-bangle.jpg" alt="Artisan hands polishing a silver bangle" loading="lazy" decoding="async" />
             <span className="image-caption">Craft, seen up close · 925 silver</span>
           </div>
           <div className="story-copy" data-reveal>

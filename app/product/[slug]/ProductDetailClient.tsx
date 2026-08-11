@@ -31,7 +31,7 @@ export function ProductDetailClient({ product, data }: { product: Product; data:
   const category = data.categories.find((item) => item.slug === product.categorySlug);
   const related = data.products.filter((item) => item.slug !== product.slug && item.categorySlug === product.categorySlug).slice(0, 3);
   const whatsapp = data.settings.whatsapp.replace(/\D/g, "");
-  const fallbackImage = "/images/generated/chandi-ghar-mark.webp";
+  const fallbackImage = "/images/generated/chandi-ghar-mark.jpg";
   const gallery = product.gallery.filter(Boolean);
 
   const options = product.categorySlug === "rings"
@@ -113,7 +113,7 @@ export function ProductDetailClient({ product, data }: { product: Product; data:
             <div className="product-mini-promises"><span><ShieldCheck /> Purity shown</span><span><Gem /> Clear breakup</span><span><HeartHandshake /> Personal help</span></div>
           </aside>
         </section>
-        <section className="product-editorial-strip"><div><p className="eyebrow eyebrow-light">From {data.settings.brandName}</p><h2>Made to be worn, not stored away.</h2></div><img src="/images/generated/chandi-ghar-artisan-polishing-bangle.webp" alt="Silver bangle being polished by hand" loading="lazy" decoding="async" /></section>
+        <section className="product-editorial-strip"><div><p className="eyebrow eyebrow-light">From {data.settings.brandName}</p><h2>Made to be worn, not stored away.</h2></div><img src="/images/generated/chandi-ghar-artisan-polishing-bangle.jpg" alt="Silver bangle being polished by hand" loading="lazy" decoding="async" /></section>
         {related.length > 0 && <section className="related-products"><div><p className="eyebrow">Keep looking</p><h2>More in {category?.name}</h2></div><div>{related.map((item) => <Link href={`/product/${item.slug}`} key={item.slug}><img src={item.imageUrl || fallbackImage} alt={item.name} loading="lazy" decoding="async" /><span><strong>{item.name}</strong><small>{currency.format(calculateProductPrice(item).total)}</small></span></Link>)}</div></section>}
       </main>
       <footer className="product-footer"><Brand brandName={data.settings.brandName} city={data.settings.city} /><p>Curated by {data.settings.ownerName} · {data.settings.city}</p><Link href="/#contact">Contact the store <ArrowRight size={15} /></Link></footer>

@@ -33,7 +33,7 @@ WHERE EXISTS (SELECT 1 FROM `site_settings`)
    OR EXISTS (SELECT 1 FROM `products`);
 --> statement-breakpoint
 UPDATE `categories`
-SET `image_url` = replace(`image_url`, '.png', '.webp')
+SET `image_url` = replace(`image_url`, '.png', '.jpg')
 WHERE `image_url` IN (
   '/images/generated/chandi-ghar-oxidized-statement-ring.png',
   '/images/generated/chandi-ghar-engraved-silver-bangle.png',
@@ -44,7 +44,7 @@ WHERE `image_url` IN (
 );
 --> statement-breakpoint
 UPDATE `products`
-SET `image_url` = replace(`image_url`, '.png', '.webp')
+SET `image_url` = replace(`image_url`, '.png', '.jpg')
 WHERE `image_url` IN (
   '/images/generated/chandi-ghar-oxidized-statement-ring.png',
   '/images/generated/chandi-ghar-engraved-silver-bangle.png',
@@ -63,22 +63,22 @@ SET `gallery` = replace(
           replace(
             `gallery`,
             '/images/generated/chandi-ghar-oxidized-statement-ring.png',
-            '/images/generated/chandi-ghar-oxidized-statement-ring.webp'
+            '/images/generated/chandi-ghar-oxidized-statement-ring.jpg'
           ),
           '/images/generated/chandi-ghar-engraved-silver-bangle.png',
-          '/images/generated/chandi-ghar-engraved-silver-bangle.webp'
+          '/images/generated/chandi-ghar-engraved-silver-bangle.jpg'
         ),
         '/images/generated/chandi-ghar-mens-sculptural-kada.png',
-        '/images/generated/chandi-ghar-mens-sculptural-kada.webp'
+        '/images/generated/chandi-ghar-mens-sculptural-kada.jpg'
       ),
       '/images/generated/chandi-ghar-chain-moonstone-indigo.png',
-      '/images/generated/chandi-ghar-chain-moonstone-indigo.webp'
+      '/images/generated/chandi-ghar-chain-moonstone-indigo.jpg'
     ),
     '/images/generated/chandi-ghar-panjeba-payal-ivory.png',
-    '/images/generated/chandi-ghar-panjeba-payal-ivory.webp'
+    '/images/generated/chandi-ghar-panjeba-payal-ivory.jpg'
   ),
   '/images/generated/chandi-ghar-necklace-earring-set-slate.png',
-  '/images/generated/chandi-ghar-necklace-earring-set-slate.webp'
+  '/images/generated/chandi-ghar-necklace-earring-set-slate.jpg'
 );
 --> statement-breakpoint
 INSERT OR IGNORE INTO `app_metadata` (`key`, `value`)

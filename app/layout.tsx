@@ -28,8 +28,8 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: title, template: "%s · Chandi Ghar" },
     description,
     icons: {
-      icon: "/images/generated/chandi-ghar-mark.webp",
-      shortcut: "/images/generated/chandi-ghar-mark.webp",
+      icon: "/images/generated/chandi-ghar-mark.jpg",
+      shortcut: "/images/generated/chandi-ghar-mark.jpg",
     },
     openGraph: {
       type: "website",

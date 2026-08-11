@@ -7,7 +7,7 @@ import {
 import { pruneAbuseRecords } from "@/app/lib/abuse-control";
 
 const INITIAL_SEED_KEY = "initial_catalog_seed_v1";
-const WEBP_PATH_MIGRATION_KEY = "generated_image_paths_webp_v1";
+const GENERATED_IMAGE_PATH_MIGRATION_KEY = "generated_image_paths_jpg_v1";
 
 let initialization: Promise<D1Database> | null = null;
 
@@ -277,30 +277,32 @@ async function seedInitialDataOnce(database: D1Database) {
 async function migrateGeneratedImagePaths(database: D1Database) {
   const marker = await database
     .prepare("SELECT value FROM app_metadata WHERE key = ?")
-    .bind(WEBP_PATH_MIGRATION_KEY)
+    .bind(GENERATED_IMAGE_PATH_MIGRATION_KEY)
     .first<{ value: string }>();
   if (marker) return;
 
-  const webpPaths = new Set([
+  const targetPaths = new Set([
     ...defaultCategories.map((category) => category.imageUrl),
     ...defaultProducts.flatMap((product) => [product.imageUrl, ...product.gallery]),
   ]);
   const statements: D1PreparedStatement[] = [];
 
-  for (const webpPath of webpPaths) {
-    if (!webpPath.endsWith(".webp")) continue;
-    const pngPath = `${webpPath.slice(0, -5)}.png`;
-    statements.push(
-      database.prepare("UPDATE categories SET image_url = ? WHERE image_url = ?").bind(webpPath, pngPath),
-      database.prepare("UPDATE products SET image_url = ? WHERE image_url = ?").bind(webpPath, pngPath),
-      database.prepare("UPDATE products SET gallery = replace(gallery, ?, ?)").bind(pngPath, webpPath),
-    );
+  for (const targetPath of targetPaths) {
+    if (!targetPath.endsWith(".jpg")) continue;
+    const basePath = targetPath.slice(0, -4);
+    for (const legacyPath of [`${basePath}.png`, `${basePath}.webp`]) {
+      statements.push(
+        database.prepare("UPDATE categories SET image_url = ? WHERE image_url = ?").bind(targetPath, legacyPath),
+        database.prepare("UPDATE products SET image_url = ? WHERE image_url = ?").bind(targetPath, legacyPath),
+        database.prepare("UPDATE products SET gallery = replace(gallery, ?, ?)").bind(legacyPath, targetPath),
+      );
+    }
   }
 
   statements.push(
     database
       .prepare("INSERT OR IGNORE INTO app_metadata (key, value) VALUES (?, ?)")
-      .bind(WEBP_PATH_MIGRATION_KEY, "complete"),
+      .bind(GENERATED_IMAGE_PATH_MIGRATION_KEY, "complete"),
   );
   await database.batch(statements);
 }

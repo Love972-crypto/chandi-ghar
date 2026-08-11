@@ -129,7 +129,9 @@ function isVercelRuntime() {
 
 async function createDatabase(): Promise<Database> {
   const url = process.env.TURSO_DATABASE_URL?.trim();
-  const authToken = process.env.TURSO_AUTH_TOKEN?.trim();
+  const authToken =
+    process.env.TURSO_AUTH_TOKEN?.trim() ||
+    process.env.TURSO_DATABASE_TURSO_AUTH_TOKEN?.trim();
 
   if (isVercelRuntime()) {
     if (!url || !authToken || url.startsWith("file:")) {

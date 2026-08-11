@@ -54,6 +54,7 @@ before(async () => {
       LOCAL_ADMIN: "false",
       NODE_ENV: "production",
       TURSO_AUTH_TOKEN: "",
+      TURSO_DATABASE_TURSO_AUTH_TOKEN: "",
       TURSO_DATABASE_URL: testDatabaseUrl,
       VERCEL: "",
       VERCEL_ENV: "",
